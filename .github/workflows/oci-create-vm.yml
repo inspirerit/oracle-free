@@ -54,12 +54,23 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python 3.12
+        id: setup_python
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
+      - name: Restore Python .venv cache
+        id: venv_cache
+        uses: actions/cache@v5
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.setup_python.outputs.python-version }}-${{ hashFiles('requirements.txt') }}
+
       - name: Install dependencies
-        run: pip install --no-cache-dir -r requirements.txt
+        if: steps.venv_cache.outputs.cache-hit != 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --no-cache-dir -r requirements.txt
 
       - name: Run OCI Free Tier VM creator
         id: create_vm
@@ -98,7 +109,7 @@ jobs:
           TELEGRAM_NOTIFY_OUT_OF_CAPACITY: ${{ vars.TELEGRAM_NOTIFY_OUT_OF_CAPACITY || 'false' }}
           TELEGRAM_HEARTBEAT_INTERVAL_HOURS: ${{ vars.TELEGRAM_HEARTBEAT_INTERVAL_HOURS || '2' }}
           OCI_DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
-        run: python scripts/create_vm.py
+        run: .venv/bin/python scripts/create_vm.py
 
       - name: Auto-disable workflow when finished
         if: >-
