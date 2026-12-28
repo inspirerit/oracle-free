@@ -132,7 +132,7 @@ git push -u origin main
 
 ## 7. Lưu ý giới hạn GitHub Actions & chạy thử trên Windows
 
-- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt mức nhanh nhất hợp lệ của GitHub Actions: `cron: "*/5 * * * *"`, `OCI_RETRY_INTERVAL_SECONDS=60`, `OCI_MAX_RUNTIME_SECONDS=180` (~3 lượt thử mỗi 5 phút, tự thoát ngay sau lượt cuối nên không tốn thời gian chờ thừa và giữ an toàn dưới ngưỡng rate limit OCI).
+- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt mức nhanh nhất hợp lệ của GitHub Actions: `cron: "3-58/5 * * * *"`, `OCI_RETRY_INTERVAL_SECONDS=60`, `OCI_MAX_RUNTIME_SECONDS=180` (~3 lượt thử mỗi 5 phút, tự thoát ngay sau lượt cuối nên không tốn thời gian chờ thừa và giữ an toàn dưới ngưỡng rate limit OCI).
 - **Repo Private**: GitHub tặng **2.000 phút/tháng** miễn phí. Nếu chuyển sang Private, nên sửa `cron: "*/30 * * * *"` và `OCI_MAX_RUNTIME_SECONDS=0` (1 lượt/lần chạy → tốn ~1.488 phút/tháng, dưới ngưỡng 2.000 phút).
 - **Chạy local trên Windows (dùng `py`)**:
   ```powershell
