@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -259,6 +260,8 @@ class TestLoadConfig(unittest.TestCase):
             {"OCI_OCPUS": "1", "OCI_MEMORY_GB": "0"},
             {"OCI_SSH_PUBLIC_KEY": "invalid-ssh-key"},
             {"OCI_RETRY_INTERVAL_SECONDS": "10"},
+            {"TELEGRAM_HEARTBEAT_INTERVAL_HOURS": "-1"},
+            {"TELEGRAM_HEARTBEAT_INTERVAL_HOURS": "25"},
         ]:
             with self.subTest(overrides=overrides):
                 with self.assertRaises(create_vm.ConfigError):
@@ -399,8 +402,9 @@ class TestRunJob(unittest.TestCase):
             },
         )
 
-    def _run_with_outputs(self, cfg, compute, clock):
+    def _run_with_outputs(self, cfg, compute, clock, now_utc=None):
         notifications: list[str] = []
+        utc_dt = now_utc or datetime(2026, 12, 28, 16, 10, tzinfo=timezone.utc)
         with tempfile.TemporaryDirectory() as tmp:
             gh_output = Path(tmp) / "gh_output.txt"
             gh_summary = Path(tmp) / "gh_summary.md"
@@ -416,6 +420,7 @@ class TestRunJob(unittest.TestCase):
                     sleep_fn=clock.sleep,
                     monotonic_fn=clock.monotonic,
                     notify_fn=lambda _cfg, msg: notifications.append(msg) or True,
+                    now_utc_fn=lambda: utc_dt,
                 )
             output_text = gh_output.read_text(encoding="utf-8") if gh_output.exists() else ""
             summary_text = gh_summary.read_text(encoding="utf-8") if gh_summary.exists() else ""
@@ -544,6 +549,55 @@ class TestRunJob(unittest.TestCase):
         self.assertIn("quota", notifications[0].lower())
         self.assertIn("quota_blocked=true", output_text)
 
+    def test_heartbeat_sent_only_in_scheduled_window(self) -> None:
+        cfg = create_vm.load_config(
+            environ=make_base_env(
+                OCI_MAX_RUNTIME_SECONDS="0",
+                TELEGRAM_HEARTBEAT_INTERVAL_HOURS="2",
+            ),
+            argv=[],
+        )
+        for ts, should_notify in [
+            (datetime(2026, 12, 28, 16, 1, tzinfo=timezone.utc), True),
+            (datetime(2026, 12, 28, 16, 6, tzinfo=timezone.utc), False),
+            (datetime(2026, 12, 28, 17, 1, tzinfo=timezone.utc), False),
+        ]:
+            with self.subTest(ts=ts.isoformat()):
+                compute = FakeComputeClient(
+                    images=make_default_images(),
+                    launch_outcomes=[
+                        FakeServiceError(500, "InternalError", "Out of host capacity.")
+                    ],
+                )
+                rc, notifications, _, _ = self._run_with_outputs(
+                    cfg, compute, FakeClock(), now_utc=ts
+                )
+                self.assertEqual(rc, 0)
+                if should_notify:
+                    self.assertEqual(len(notifications), 1)
+                    self.assertIn("[Heartbeat]", notifications[0])
+                else:
+                    self.assertEqual(len(notifications), 0)
+
+
+class TestHeartbeatHelper(unittest.TestCase):
+    def test_should_send_heartbeat(self) -> None:
+        self.assertFalse(
+            create_vm.should_send_heartbeat(0, datetime(2026, 12, 28, 16, 0, tzinfo=timezone.utc))
+        )
+        self.assertTrue(
+            create_vm.should_send_heartbeat(1, datetime(2026, 12, 28, 17, 3, tzinfo=timezone.utc))
+        )
+        self.assertFalse(
+            create_vm.should_send_heartbeat(1, datetime(2026, 12, 28, 17, 5, tzinfo=timezone.utc))
+        )
+        self.assertTrue(
+            create_vm.should_send_heartbeat(2, datetime(2026, 12, 28, 16, 4, tzinfo=timezone.utc))
+        )
+        self.assertFalse(
+            create_vm.should_send_heartbeat(2, datetime(2026, 12, 28, 15, 2, tzinfo=timezone.utc))
+        )
+
 
 class TestRedactionHelpers(unittest.TestCase):
     def test_redact_sensitive_and_public_ad_label(self) -> None:
@@ -636,6 +690,7 @@ class TestWorkflowFile(unittest.TestCase):
             "OCI_SSH_PUBLIC_KEY",
             "TELEGRAM_BOT_TOKEN",
             "TELEGRAM_CHAT_ID",
+            "TELEGRAM_HEARTBEAT_INTERVAL_HOURS",
             "OCI_OCPUS",
             "OCI_MEMORY_GB",
             "OCI_BOOT_VOLUME_GB",

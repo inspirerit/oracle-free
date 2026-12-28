@@ -96,6 +96,7 @@ jobs:
           OCI_MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds || vars.OCI_MAX_RUNTIME_SECONDS || '180' }}
           TELEGRAM_NOTIFY_ERRORS: ${{ vars.TELEGRAM_NOTIFY_ERRORS || 'true' }}
           TELEGRAM_NOTIFY_OUT_OF_CAPACITY: ${{ vars.TELEGRAM_NOTIFY_OUT_OF_CAPACITY || 'false' }}
+          TELEGRAM_HEARTBEAT_INTERVAL_HOURS: ${{ vars.TELEGRAM_HEARTBEAT_INTERVAL_HOURS || '2' }}
           OCI_DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
         run: python scripts/create_vm.py
 

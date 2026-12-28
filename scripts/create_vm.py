@@ -12,6 +12,7 @@ import argparse
 import base64
 import binascii
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import html
 import json
 import logging
@@ -100,6 +101,7 @@ class AppConfig:
     telegram_thread_id: Optional[str] = None
     telegram_notify_errors: bool = True
     telegram_notify_out_of_capacity: bool = False
+    telegram_heartbeat_interval_hours: int = 0
 
 
 def _clean_env(environ: Mapping[str, str], key: str) -> Optional[str]:
@@ -362,6 +364,11 @@ def load_config(
             False,
             "TELEGRAM_NOTIFY_OUT_OF_CAPACITY",
         ),
+        telegram_heartbeat_interval_hours=_parse_int(
+            _clean_env(env, "TELEGRAM_HEARTBEAT_INTERVAL_HOURS"),
+            0,
+            "TELEGRAM_HEARTBEAT_INTERVAL_HOURS",
+        ),
     )
 
     if cfg.retry_interval_seconds < 15:
@@ -370,6 +377,11 @@ def load_config(
         )
     if cfg.max_runtime_seconds < 0:
         raise ConfigError(f"OCI_MAX_RUNTIME_SECONDS không được âm: {cfg.max_runtime_seconds}.")
+    if not (0 <= cfg.telegram_heartbeat_interval_hours <= 24):
+        raise ConfigError(
+            f"TELEGRAM_HEARTBEAT_INTERVAL_HOURS={cfg.telegram_heartbeat_interval_hours} "
+            "không hợp lệ (chỉ nhận 0..24; 0 = tắt)."
+        )
 
     _validate_free_tier_limits(cfg)
     return cfg
@@ -452,6 +464,17 @@ def _redact_sensitive(text: str) -> str:
 def _public_ad_label(ad: str) -> str:
     """Strip tenant-specific prefix (e.g. 'AbCd:') from an Availability Domain name."""
     return ad.split(":", 1)[-1] if ":" in ad else ad
+
+
+def should_send_heartbeat(
+    interval_hours: int,
+    started_utc: datetime,
+    window_minutes: int = 5,
+) -> bool:
+    """Return True when a stateless cron run started inside an N-hour heartbeat window."""
+    if interval_hours <= 0:
+        return False
+    return started_utc.hour % interval_hours == 0 and 0 <= started_utc.minute < window_minutes
 
 
 def parse_telegram_target(
@@ -904,6 +927,7 @@ def run_job(
     sleep_fn: Callable[[float], None] = time.sleep,
     monotonic_fn: Callable[[], float] = time.monotonic,
     notify_fn: Callable[[AppConfig, str], bool] = send_telegram_message,
+    now_utc_fn: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> int:
     """Execute discovery, quota checks, dry-run, or retry loop to create the OCI VM."""
     oci_mod = oci_module or _import_oci()
@@ -1031,6 +1055,7 @@ def run_job(
         return 0
 
     start_time = monotonic_fn()
+    run_started_utc = now_utc_fn()
     deadline = start_time + cfg.max_runtime_seconds
     attempts = 0
     rate_limit_hits = 0
@@ -1182,6 +1207,17 @@ def run_job(
                 "<b>OCI: Chưa có slot trống</b>\n"
                 f"Region: <code>{html.escape(cfg.region)}</code>\n"
                 f"Đã thử: <code>{attempts}</code> lần trong <code>{elapsed:.0f}s</code>."
+            ),
+        )
+    elif should_send_heartbeat(cfg.telegram_heartbeat_interval_hours, run_started_utc):
+        notify_fn(
+            cfg,
+            (
+                "<b>[Heartbeat] Job săn Oracle Cloud Free Tier vẫn đang chạy</b>\n"
+                f"Region: <code>{html.escape(cfg.region)}</code>\n"
+                f"Cấu hình: <code>{html.escape(cfg.shape)} ({cfg.ocpus} OCPU / {cfg.memory_gb} GB RAM / {cfg.boot_volume_gb} GB boot)</code>\n"
+                f"Lượt vừa rồi: <code>{attempts}</code> lần thử trong <code>{elapsed:.0f}s</code> (chưa có slot trống).\n"
+                f"Sẽ báo lại sau mỗi <code>{cfg.telegram_heartbeat_interval_hours}</code> tiếng hoặc ngay khi tạo thành công."
             ),
         )
     write_github_output(

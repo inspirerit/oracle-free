@@ -109,6 +109,7 @@ git push -u origin main
 | `OCI_AUTO_DISABLE_ON_SUCCESS` | `true` | Tự tắt workflow khi tạo xong / đã tồn tại / hết quota |
 | `TELEGRAM_NOTIFY_ERRORS` | `true` | Gửi Telegram khi gặp lỗi cấu hình / API |
 | `TELEGRAM_NOTIFY_OUT_OF_CAPACITY` | `false` | `true` nếu muốn báo cả khi hết slot (sẽ nhiều tin nhắn) |
+| `TELEGRAM_HEARTBEAT_INTERVAL_HOURS` | `2` (workflow) / `0` (local) | Báo định kỳ job vẫn đang chạy mỗi `N` tiếng (`1` = 1 tiếng/lần, `2` = 2 tiếng/lần, `0` = tắt) |
 
 ### Gợi ý cấu hình ARM Always Free
 | Mức cấu hình | `OCI_OCPUS` | `OCI_MEMORY_GB` | Ghi chú |
