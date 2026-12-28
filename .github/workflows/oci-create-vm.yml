@@ -1,0 +1,113 @@
+name: OCI Create Free Tier VM
+
+on:
+  schedule:
+    # Mặc định chạy mỗi 15 phút kèm OCI_MAX_RUNTIME_SECONDS=120 (tối ưu cho repo Public không giới hạn phút).
+    # Nếu chuyển repo sang Private (giới hạn 2.000 phút free/tháng), đổi thành "*/30 * * * *" và OCI_MAX_RUNTIME_SECONDS=0.
+    - cron: "*/15 * * * *"
+
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (chỉ kiểm tra cấu hình, tài nguyên OCI và gửi thử Telegram)"
+        required: false
+        type: boolean
+        default: false
+      ocpus:
+        description: "Ghi đè số OCPU (1-4, để trống sẽ dùng var OCI_OCPUS hoặc mặc định 2)"
+        required: false
+        type: string
+        default: ""
+      memory_gb:
+        description: "Ghi đè RAM GB (1-24, để trống sẽ dùng var OCI_MEMORY_GB hoặc mặc định 12)"
+        required: false
+        type: string
+        default: ""
+      boot_volume_gb:
+        description: "Ghi đè ổ cứng boot GB (50-200, để trống sẽ dùng var OCI_BOOT_VOLUME_GB hoặc mặc định 50)"
+        required: false
+        type: string
+        default: ""
+      max_runtime_seconds:
+        description: "Ghi đè thời gian chạy tối đa mỗi lần (giây, mặc định 120 cho repo Public)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: oci-create-free-tier-vm
+  cancel-in-progress: false
+
+jobs:
+  create-vm:
+    name: Create Always Free ARM VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Run OCI Free Tier VM creator
+        id: create_vm
+        env:
+          # Required OCI Secrets
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_KEY_PASSPHRASE: ${{ secrets.OCI_KEY_PASSPHRASE }}
+          OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+
+          # Optional Telegram Secrets
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID || vars.TELEGRAM_THREAD_ID }}
+
+          # Optional Repository Variables & manual dispatch overrides
+          OCI_REGION: ${{ vars.OCI_REGION || 'ap-singapore-1' }}
+          OCI_SHAPE: ${{ vars.OCI_SHAPE || 'VM.Standard.A1.Flex' }}
+          OCI_OCPUS: ${{ inputs.ocpus || vars.OCI_OCPUS || '2' }}
+          OCI_MEMORY_GB: ${{ inputs.memory_gb || vars.OCI_MEMORY_GB || '12' }}
+          OCI_BOOT_VOLUME_GB: ${{ inputs.boot_volume_gb || vars.OCI_BOOT_VOLUME_GB || '50' }}
+          OCI_DISPLAY_NAME: ${{ vars.OCI_DISPLAY_NAME || 'ubuntu-arm-free' }}
+          OCI_OS_VERSION: ${{ vars.OCI_OS_VERSION || '24.04' }}
+          OCI_UBUNTU_MINIMAL: ${{ vars.OCI_UBUNTU_MINIMAL || 'false' }}
+          OCI_ASSIGN_PUBLIC_IP: ${{ vars.OCI_ASSIGN_PUBLIC_IP || 'true' }}
+          OCI_ENFORCE_FREE_TIER_LIMITS: ${{ vars.OCI_ENFORCE_FREE_TIER_LIMITS || 'true' }}
+          OCI_COMPARTMENT_ID: ${{ vars.OCI_COMPARTMENT_ID }}
+          OCI_SUBNET_ID: ${{ vars.OCI_SUBNET_ID }}
+          OCI_IMAGE_ID: ${{ vars.OCI_IMAGE_ID }}
+          OCI_AVAILABILITY_DOMAINS: ${{ vars.OCI_AVAILABILITY_DOMAINS }}
+          OCI_RETRY_INTERVAL_SECONDS: ${{ vars.OCI_RETRY_INTERVAL_SECONDS || '60' }}
+          OCI_MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds || vars.OCI_MAX_RUNTIME_SECONDS || '120' }}
+          TELEGRAM_NOTIFY_ERRORS: ${{ vars.TELEGRAM_NOTIFY_ERRORS || 'true' }}
+          TELEGRAM_NOTIFY_OUT_OF_CAPACITY: ${{ vars.TELEGRAM_NOTIFY_OUT_OF_CAPACITY || 'false' }}
+          OCI_DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+        run: python scripts/create_vm.py
+
+      - name: Auto-disable workflow when finished
+        if: >-
+          success() &&
+          inputs.dry_run != true &&
+          vars.OCI_AUTO_DISABLE_ON_SUCCESS != 'false' &&
+          (
+            steps.create_vm.outputs.instance_created == 'true' ||
+            steps.create_vm.outputs.already_satisfied == 'true' ||
+            steps.create_vm.outputs.quota_blocked == 'true'
+          )
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow disable oci-create-vm.yml --repo "$GITHUB_REPOSITORY"
