@@ -624,7 +624,7 @@ class TestWorkflowFile(unittest.TestCase):
 
         for expected in (
             "schedule:",
-            'cron: "*/5 * * * *"',
+            'cron: "3-58/5 * * * *"',
             "workflow_dispatch:",
             "concurrency:",
             "actions: write",
