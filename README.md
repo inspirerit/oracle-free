@@ -132,7 +132,7 @@ git push -u origin main
 
 ## 7. Lưu ý giới hạn GitHub Actions & chạy thử trên Windows
 
-- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt mức nhanh nhất hợp lệ của GitHub Actions: `cron: "3-58/5 * * * *"`, `OCI_RETRY_INTERVAL_SECONDS=60`, `OCI_MAX_RUNTIME_SECONDS=180` (~3 lượt thử mỗi 5 phút, tự thoát ngay sau lượt cuối nên không tốn thời gian chờ thừa và giữ an toàn dưới ngưỡng rate limit OCI).
+- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt mức nhanh nhất hợp lệ của GitHub Actions: `cron: "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"`, `OCI_RETRY_INTERVAL_SECONDS=60`, `OCI_MAX_RUNTIME_SECONDS=180` (~3 lượt thử mỗi 5 phút, tự thoát ngay sau lượt cuối nên không tốn thời gian chờ thừa và giữ an toàn dưới ngưỡng rate limit OCI).
 - **Repo Private**: GitHub tặng **2.000 phút/tháng** miễn phí. Nếu chuyển sang Private, nên sửa `cron: "*/30 * * * *"` và `OCI_MAX_RUNTIME_SECONDS=0` (1 lượt/lần chạy → tốn ~1.488 phút/tháng, dưới ngưỡng 2.000 phút).
 - **Chạy local trên Windows (dùng `py`)**:
   ```powershell
@@ -145,3 +145,24 @@ git push -u origin main
   ```powershell
   py -m unittest discover -s tests -v
   ```
+
+---
+
+## 8. Kích hoạt đúng giờ 24/7 bằng `cron-job.org` (khuyên dùng)
+
+Nếu `schedule` gốc của GitHub bị trễ hoặc không tự chạy, bạn có thể dùng dịch vụ miễn phí **cron-job.org** gọi thẳng API `workflow_dispatch`:
+
+1. Tạo **Fine-grained Personal Access Token** tại GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**:
+   - **Repository access**: `Only select repositories` → chọn đúng repo của bạn.
+   - **Repository permissions**: chỉ cấp **`Actions: Read and write`**.
+2. Tạo cron job mới trên `cron-job.org`:
+   - **URL**: `https://api.github.com/repos/<USERNAME>/<REPO>/actions/workflows/oci-create-vm.yml/dispatches`
+   - **Execution schedule**: `Every 5 minutes`
+   - **Request method**: `POST`
+   - **Headers**:
+     - `Accept`: `application/vnd.github+json`
+     - `Authorization`: `Bearer <FINE_GRAINED_PAT>`
+     - `Content-Type`: `application/json`
+     - `X-GitHub-Api-Version`: `2022-11-28`
+   - **Request body**: `{"ref":"main"}`
+3. Bấm **TEST RUN** — nhận HTTP **`204 No Content`** và thấy một run mới xuất hiện ngay trong tab **Actions** là thành công. Khi VM được tạo xong, workflow tự tắt nên `cron-job.org` cũng sẽ nhận `HTTP 422` và tự tạm dừng sau vài lần lỗi liên tiếp.
