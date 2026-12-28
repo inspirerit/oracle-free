@@ -105,7 +105,7 @@ git push -u origin main
 | `OCI_IMAGE_ID` | *(trống)* | Tự tìm image mới nhất nếu để trống |
 | `OCI_AVAILABILITY_DOMAINS` | *(trống)* | Danh sách AD cách nhau dấu phẩy |
 | `OCI_RETRY_INTERVAL_SECONDS` | `60` | Nghỉ giữa các lần thử (tối thiểu `15`) |
-| `OCI_MAX_RUNTIME_SECONDS` | `120` (workflow) / `240` (local) | Thời gian chạy tối đa mỗi lần trigger (`0` = 1 lượt mỗi lần chạy) |
+| `OCI_MAX_RUNTIME_SECONDS` | `180` (workflow) / `240` (local) | Thời gian chạy tối đa mỗi lần trigger (`0` = 1 lượt mỗi lần chạy) |
 | `OCI_AUTO_DISABLE_ON_SUCCESS` | `true` | Tự tắt workflow khi tạo xong / đã tồn tại / hết quota |
 | `TELEGRAM_NOTIFY_ERRORS` | `true` | Gửi Telegram khi gặp lỗi cấu hình / API |
 | `TELEGRAM_NOTIFY_OUT_OF_CAPACITY` | `false` | `true` nếu muốn báo cả khi hết slot (sẽ nhiều tin nhắn) |
@@ -132,7 +132,7 @@ git push -u origin main
 
 ## 7. Lưu ý giới hạn GitHub Actions & chạy thử trên Windows
 
-- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt sẵn `cron: "*/15 * * * *"` và `OCI_MAX_RUNTIME_SECONDS=120` (vài lượt thử mỗi 15 phút, lịch sự và an toàn với cả GitHub lẫn OCI).
+- **Repo Public (cấu hình mặc định hiện tại)**: Không giới hạn phút chạy GitHub Actions. Workflow `.github/workflows/oci-create-vm.yml` đặt mức nhanh nhất hợp lệ của GitHub Actions: `cron: "*/5 * * * *"`, `OCI_RETRY_INTERVAL_SECONDS=60`, `OCI_MAX_RUNTIME_SECONDS=180` (~3 lượt thử mỗi 5 phút, tự thoát ngay sau lượt cuối nên không tốn thời gian chờ thừa và giữ an toàn dưới ngưỡng rate limit OCI).
 - **Repo Private**: GitHub tặng **2.000 phút/tháng** miễn phí. Nếu chuyển sang Private, nên sửa `cron: "*/30 * * * *"` và `OCI_MAX_RUNTIME_SECONDS=0` (1 lượt/lần chạy → tốn ~1.488 phút/tháng, dưới ngưỡng 2.000 phút).
 - **Chạy local trên Windows (dùng `py`)**:
   ```powershell

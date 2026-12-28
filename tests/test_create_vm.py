@@ -454,17 +454,19 @@ class TestRunJob(unittest.TestCase):
         rc, notifications, output_text, _ = self._run_with_outputs(cfg, compute, clock)
         self.assertEqual(rc, 0)
         self.assertEqual(len(compute.launch_calls), 2)
+        self.assertEqual(clock.sleeps, [20.0])
         self.assertEqual(len(notifications), 0)
         self.assertIn("instance_created=false", output_text)
 
     def test_rate_limit_backoff(self) -> None:
         cfg = create_vm.load_config(
-            environ=make_base_env(OCI_RETRY_INTERVAL_SECONDS="20", OCI_MAX_RUNTIME_SECONDS="100"),
+            environ=make_base_env(OCI_RETRY_INTERVAL_SECONDS="20", OCI_MAX_RUNTIME_SECONDS="150"),
             argv=[],
         )
         compute = FakeComputeClient(
             images=make_default_images(),
             launch_outcomes=[
+                FakeServiceError(429, "TooManyRequests", "Too many requests."),
                 FakeServiceError(429, "TooManyRequests", "Too many requests."),
                 FakeServiceError(429, "TooManyRequests", "Too many requests."),
             ],
@@ -473,9 +475,9 @@ class TestRunJob(unittest.TestCase):
 
         rc, _, _, _ = self._run_with_outputs(cfg, compute, clock)
         self.assertEqual(rc, 0)
-        # First 429 backs off 20 * 2 = 40s, second sleeps remaining 60s up to deadline 100s.
-        self.assertEqual(clock.sleeps[0], 40.0)
-        self.assertEqual(clock.sleeps[1], 60.0)
+        self.assertEqual(len(compute.launch_calls), 3)
+        # First 429 backs off 40s, second backs off 80s; third would need 160s > remaining 30s so loop exits immediately.
+        self.assertEqual(clock.sleeps, [40.0, 80.0])
 
     def test_fatal_error_exits_one_and_notifies(self) -> None:
         cfg = create_vm.load_config(environ=make_base_env(), argv=[])
@@ -622,7 +624,7 @@ class TestWorkflowFile(unittest.TestCase):
 
         for expected in (
             "schedule:",
-            'cron: "*/15 * * * *"',
+            'cron: "*/5 * * * *"',
             "workflow_dispatch:",
             "concurrency:",
             "actions: write",

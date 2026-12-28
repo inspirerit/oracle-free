@@ -1036,6 +1036,7 @@ def run_job(
     rate_limit_hits = 0
 
     while True:
+        stop_loop = False
         for ad in target_ads:
             ad_label = _public_ad_label(ad)
             attempts += 1
@@ -1157,16 +1158,15 @@ def run_job(
                 wait_seconds = float(cfg.retry_interval_seconds)
 
             remaining = deadline - monotonic_fn()
-            if remaining <= 0:
-                break
-
             jitter = random.uniform(0, 5) if sleep_fn is time.sleep else 0.0
-            sleep_duration = min(wait_seconds + jitter, remaining)
-            if sleep_duration > 0:
-                LOGGER.info("Nghỉ %.1f giây trước lần thử tiếp theo...", sleep_duration)
-                sleep_fn(sleep_duration)
+            sleep_duration = wait_seconds + jitter
+            if remaining <= sleep_duration:
+                stop_loop = True
+                break
+            LOGGER.info("Nghỉ %.1f giây trước lần thử tiếp theo...", sleep_duration)
+            sleep_fn(sleep_duration)
 
-        if monotonic_fn() >= deadline:
+        if stop_loop or monotonic_fn() >= deadline:
             break
 
     elapsed = monotonic_fn() - start_time

@@ -2,9 +2,11 @@ name: OCI Create Free Tier VM
 
 on:
   schedule:
-    # Mặc định chạy mỗi 15 phút kèm OCI_MAX_RUNTIME_SECONDS=120 (tối ưu cho repo Public không giới hạn phút).
+    # 5 phút là chu kỳ cron nhỏ nhất mà GitHub Actions hỗ trợ.
+    # Kèm OCI_RETRY_INTERVAL_SECONDS=60 và OCI_MAX_RUNTIME_SECONDS=180 (~3 lượt thử/lần, thoát ngay sau lượt cuối),
+    # mỗi lần chạy ~2p35s (~50% thời gian, không chồng lấp nhờ concurrency) và ~36 lượt/giờ để không chạm HTTP 429 của OCI.
     # Nếu chuyển repo sang Private (giới hạn 2.000 phút free/tháng), đổi thành "*/30 * * * *" và OCI_MAX_RUNTIME_SECONDS=0.
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
 
   workflow_dispatch:
     inputs:
@@ -29,7 +31,7 @@ on:
         type: string
         default: ""
       max_runtime_seconds:
-        description: "Ghi đè thời gian chạy tối đa mỗi lần (giây, mặc định 120 cho repo Public)"
+        description: "Ghi đè thời gian chạy tối đa mỗi lần (giây, mặc định 180 — ~3 lượt thử mỗi 5 phút)"
         required: false
         type: string
         default: ""
@@ -92,7 +94,7 @@ jobs:
           OCI_IMAGE_ID: ${{ vars.OCI_IMAGE_ID }}
           OCI_AVAILABILITY_DOMAINS: ${{ vars.OCI_AVAILABILITY_DOMAINS }}
           OCI_RETRY_INTERVAL_SECONDS: ${{ vars.OCI_RETRY_INTERVAL_SECONDS || '60' }}
-          OCI_MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds || vars.OCI_MAX_RUNTIME_SECONDS || '120' }}
+          OCI_MAX_RUNTIME_SECONDS: ${{ inputs.max_runtime_seconds || vars.OCI_MAX_RUNTIME_SECONDS || '180' }}
           TELEGRAM_NOTIFY_ERRORS: ${{ vars.TELEGRAM_NOTIFY_ERRORS || 'true' }}
           TELEGRAM_NOTIFY_OUT_OF_CAPACITY: ${{ vars.TELEGRAM_NOTIFY_OUT_OF_CAPACITY || 'false' }}
           OCI_DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
