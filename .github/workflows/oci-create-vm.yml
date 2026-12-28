@@ -3,11 +3,9 @@ name: OCI Create Free Tier VM
 on:
   schedule:
     # 5 phút là chu kỳ cron nhỏ nhất mà GitHub Actions hỗ trợ.
-    # Dùng mốc lệch phút (:03, :08, :13, ...) để tránh kẹt hàng đợi cao điểm ở :00 / :05 của GitHub.
-    # Kèm OCI_RETRY_INTERVAL_SECONDS=60 và OCI_MAX_RUNTIME_SECONDS=180 (~3 lượt thử/lần, thoát ngay sau lượt cuối),
-    # mỗi lần chạy ~2p35s (~50% thời gian, không chồng lấp nhờ concurrency) và ~36 lượt/giờ để không chạm HTTP 429 của OCI.
-    # Nếu chuyển repo sang Private (giới hạn 2.000 phút free/tháng), đổi thành "*/30 * * * *" và OCI_MAX_RUNTIME_SECONDS=0.
-    - cron: "3-58/5 * * * *"
+    # Dùng danh sách phút tường minh (GitHub Actions không hỗ trợ cú pháp range-step như 3-58/5)
+    # để chạy mỗi 5 phút tại :03, :08, :13, ... UTC (tránh kẹt hàng đợi cao điểm ở :00 / :05).
+    - cron: "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"
 
   workflow_dispatch:
     inputs:
